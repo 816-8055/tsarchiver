@@ -21,9 +21,10 @@ subconvert.py
 This script can also be used on its own to convert subtitles from the EBU-TT-D format to the SRT format.
 Usage:
 ```
-$ subconvert.py SUBFILE
+$ subconvert.py SUBFILE [SUBFILE ...]
+$ subconvert.py '*.xml'
 ```
-where `SUBFILE` is the subtitle file in the EBU-TT-D (`.xml`) or the WEBVTT (`.xml`) format.
+where `SUBFILE` is a subtitle file in the EBU-TT-D (`.xml`) or WEBVTT (`.vtt`) format. Multiple files can be given; wildcard patterns are also supported. Quote wildcard patterns to let `subconvert.py` expand them itself.
 The script also looks for a file called `subignore.txt` inside the script folder. If a subtitle line contains a word or sentence specified in this file, it will be ignored.
 
 Requirements

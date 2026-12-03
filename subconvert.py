@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 '''subconverter - convert subtitles to the SRT format'''
 
+import glob
 import os
 import sys
 from bs4 import BeautifulSoup
@@ -163,41 +164,85 @@ def convertEBU(subtitles):
 
 # --------------------------------------------------------------------------- #
 def main(args):
-    '''Convert subtitle file to the SRT format
+    '''Convert subtitle files to the SRT format
 
     :param args: The command line arguments given by the user
     :type args: list
     '''
-    #Read file if one is given, else throw an error
-    try:
-        with open(args[1], 'r') as f:
-            raw = f.read()
-    except IndexError:
-        print("Usage: subconvert.py SUBFILE")
+    if len(args) < 2:
+        print("Usage: subconvert.py SUBFILE [SUBFILE ...]")
         return
-    except IOError:
-        print("File not found '{}'".format(args[1]))
-        print("Usage: subconvert.py SUBFILE")
-        return
-    subFileComp = os.path.splitext(args[1])
 
-    #Check file format
-    if subFileComp[1] == ".xml":
-        #Parse EBU-TT-D
-        subs = parseEBU(raw)
-    elif subFileComp[1] == ".vtt":
-        #Parse WEBVTT
-        subs = parseVTT(raw)
-    else:
-        #Unknown file, throw error
-        print("Unknown file, currently EBU-TT-D (.xml) and WEBVTT (.vtt) are supported")
+    # Expand wildcards here as well as accepting paths expanded by the shell.
+    inputFiles = []
+    seenFiles = set()
+    for pattern in args[1:]:
+        matches = [pattern] if os.path.isfile(pattern) else glob.glob(pattern)
+        for subFile in matches or [pattern]:
+            normalized = os.path.normcase(os.path.abspath(subFile))
+            if normalized not in seenFiles:
+                inputFiles.append(subFile)
+                seenFiles.add(normalized)
 
-    #Generate srt
-    [srt, _] = generateSrt(subs)
-    #Save .srt file
-    srtFile = subFileComp[0] + ".srt"
-    with open(srtFile, 'w', encoding='utf8') as f:
-        f.write(srt)
+    outputGroups = {}
+    for subFile in inputFiles:
+        if os.path.splitext(subFile)[1] not in (".xml", ".vtt"):
+            continue
+        outputFile = os.path.splitext(subFile)[0] + ".srt"
+        outputKey = os.path.normcase(os.path.abspath(outputFile))
+        outputGroups.setdefault(outputKey, []).append((subFile, outputFile))
+
+    outputFiles = {}
+    usedOutputPaths = set()
+    for outputKey, files in outputGroups.items():
+        if len(files) == 1:
+            subFile, outputFile = files[0]
+            outputFiles[os.path.normcase(os.path.abspath(subFile))] = outputFile
+            usedOutputPaths.add(outputKey)
+
+    for files in outputGroups.values():
+        if len(files) < 2:
+            continue
+        for subFile, _ in files:
+            sourceKey = os.path.normcase(os.path.abspath(subFile))
+            outputFile = subFile + ".srt"
+            suffix = 1
+            outputKey = os.path.normcase(os.path.abspath(outputFile))
+            while outputKey in usedOutputPaths:
+                outputFile = "{}.{}.srt".format(subFile, suffix)
+                suffix += 1
+                outputKey = os.path.normcase(os.path.abspath(outputFile))
+            outputFiles[sourceKey] = outputFile
+            usedOutputPaths.add(outputKey)
+
+    for subFile in inputFiles:
+        try:
+            with open(subFile, 'r') as f:
+                raw = f.read()
+        except IOError:
+            print("File not found '{}'".format(subFile))
+            continue
+        subFileComp = os.path.splitext(subFile)
+
+        #Check file format
+        if subFileComp[1] == ".xml":
+            #Parse EBU-TT-D
+            subs = parseEBU(raw)
+        elif subFileComp[1] == ".vtt":
+            #Parse WEBVTT
+            subs = parseVTT(raw)
+        else:
+            #Unknown file, throw error
+            print("Unknown file '{}', currently EBU-TT-D (.xml) and WEBVTT (.vtt) are supported".format(subFile))
+            continue
+
+        #Generate srt
+        [srt, _] = generateSrt(subs)
+        #Save .srt file
+        sourceKey = os.path.normcase(os.path.abspath(subFile))
+        srtFile = outputFiles[sourceKey]
+        with open(srtFile, 'w', encoding='utf8') as f:
+            f.write(srt)
 # ########################################################################### #
 
 # --------------------------------------------------------------------------- #
